@@ -264,15 +264,13 @@ def grade_chain(model: str, scenario: str, run_dir: Path, ws: Path, n: int, scor
         (case / "eval_metadata.json").write_text(json.dumps({"eval_name": case.name, "prompt": (run_dir / "prompts" / f"{step}.txt").read_text() if (run_dir / "prompts" / f"{step}.txt").exists() else "", "assertions": []}, ensure_ascii=False, indent=2))
         blocked = case / model / f"BLOCKED-run-{n}.json"  # kept out of run-* so it is not scored as 0
         if not log.exists() or not (snaps / f"{step}-post").exists():
-            out_dir.rmdir()
+            shutil.rmtree(out_dir)
             blocked.write_text(json.dumps({"blocked": "step did not run"}))
             continue
         init, calls, final_event = tool_calls(log)
         final = (final_event or {}).get("result") or ""
         if (final_event or {}).get("is_error"):
-            for leftover in out_dir.iterdir():
-                leftover.unlink()
-            out_dir.rmdir()
+            shutil.rmtree(out_dir)
             blocked.write_text(json.dumps({"blocked": final[:200]}))
             continue
         (out_dir / "outputs").mkdir(exist_ok=True)
@@ -329,6 +327,7 @@ def grade_chain(model: str, scenario: str, run_dir: Path, ws: Path, n: int, scor
         if summary:
             grading["pursuit_summary"] = summary
             scores.setdefault(f"{model}/{scenario}/{step}", []).append(summary)
+        blocked.unlink(missing_ok=True)  # a rerun replaced an earlier blocked attempt
         (out_dir / "grading.json").write_text(json.dumps(grading, ensure_ascii=False, indent=2))
         (out_dir / "timing.json").write_text(json.dumps({"total_duration_seconds": round(((final_event or {}).get("duration_ms") or 0) / 1000, 1),
                                                         "total_tokens": sum(((final_event or {}).get("usage") or {}).get(k, 0) for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))}))
